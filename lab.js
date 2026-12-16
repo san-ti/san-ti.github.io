@@ -5,80 +5,15 @@ const head=new Image()
 head.src='listener.png?v=profile'
 const orbit=document.querySelector('#orbit'),statusLine=document.querySelector('#status')
 const meter=document.querySelector('#level'),caption=document.querySelector('figcaption b')
-let analyser,samples,angleSlider,angleOut
+let analyser,samples
 const controls=document.createElement('div')
 controls.className='sound-controls'
 controls.innerHTML=`<label>Music<select id="music"><option>Glass bells</option><option>Soft keys</option><option>Night pulse</option></select></label>
 <label>Room size<select id="room"><option>Dry / no room</option><option>Small studio</option><option selected>Medium room</option><option>Large hall</option></select></label>`
 document.querySelector('.actions').before(controls)
 const music=controls.querySelector('#music'),room=controls.querySelector('#room')
-const scene=new Audio('scene.wav')
 let elevation=0,reflection=.7
-const experiments=[
-['Binaural listening','Move the source from left to right around your head. Check sounds to mix them. Select a name to edit its position or enable its own orbit. Use the browser HRTF or load a local SimpleFreeFieldHRIR .sofa file. The nearest measured direction supplies the left and right filters. Try closing your eyes as you listen.','Azimuth',-180,180,0],
-['Sound event localization','Listen for footsteps on the left, a bell on the right and a voice straight ahead. Scrub to replay an overlap. The labels follow a scripted stereo mix.','Scene time',0,60,0],
-['Room acoustics','Compare the same music in different spaces. Listen for the first echoes and how long the sound lingers between notes. These rooms are simulations.','Room size',0,3,2],
-['VR & AR sound placement','Drag a colored source to change its angle and distance. Zero degrees points straight out from the face at ear height. Raise it above ear level or move it farther away. Orange wavefronts approach the head and blue reflections fade outward. Motion is slowed and distances are compressed for visibility.','Distance in meters',1,10,3]]
-experiments.forEach(([title,desc,name,min,max,val],i)=>{
- const el=document.createElement('details')
- el.innerHTML='<summary><span class="mono">0'+(i+1)+'</span>'+title+'</summary><section><p>'+desc+'</p><label>'+name+'<input type="range" min="'+min+'" max="'+max+'" value="'+val+'"></label><output></output></section>'
- document.querySelector('#rows').append(el)
- const slider=el.querySelector('input'),out=el.querySelector('output'),box=el.querySelector('section')
- if(i===1){
-   const btn=document.createElement('button')
-   btn.className='scene';btn.textContent='Play scene';box.append(btn)
-   const labels=()=>{
-     const t=scene.currentTime;if(scene.ended)return
-     slider.value=Math.round(t*10)
-     out.value=t.toFixed(1)+' s · '+[t<3.1?'Footsteps −45°':'',t>=1.8&&t<4.8?'Bell +60°':'',t>=3.9&&t<6?'Speech 0°':''].filter(Boolean).join(' / ')
-     if(!scene.paused)requestAnimationFrame(labels)
-   }
-   btn.onclick=()=>{
-     if(!scene.paused)return scene.pause()
-     if(playing)toggle()
-     if(scene.currentTime>=5.99)scene.currentTime=0
-     scene.play().catch(()=>out.value='Could not load scene audio. Please reload.')
-   }
-   scene.onplay=()=>{btn.textContent='Pause scene';labels()}
-   scene.onpause=()=>btn.textContent='Play scene'
-   scene.onended=()=>{out.value='6.0 s · End of scene';slider.value=60}
-   slider.oninput=()=>{scene.currentTime=slider.value/10;if(scene.paused)labels()}
-   labels();return
- }
- if(i===3){
-   box.id='xr';slider.id='distance'
-   const view=canvas.cloneNode();view.id='xrView';view.width=1320;view.height=1150
-   const panel=document.createElement('div')
-   panel.append(...box.children)
-   box.append(view,panel)
-   panel.append(out)
- }
- if(i===0){angleSlider=slider;angleOut=out}
- if(i===2){
-   slider.id='roomSlider'
-   room.addEventListener('change',()=>{slider.value=room.selectedIndex;out.value=room.options[room.selectedIndex].text})
- }
- if(i!==1){
-   const btn=document.createElement('button')
-   btn.className='audio';btn.textContent='Play audio';btn.style.marginTop='22px'
-   btn.onclick=toggle;(i===3?box.lastChild:box).append(btn)
- }
- function update(init=false){
- const v=+slider.value
- if(i===0)out.value=v+'°'
- if(i===2)out.value=room.options[v].text
- if(i===3)out.value=v+' m · '+(-20*Math.log10(v)).toFixed(1)+' dB · '+(1000*v/343).toFixed(1)+' ms'
- if(init===true)return
- if(i===0){setAngle(v*PI/180);start()}
- if(i===2){room.selectedIndex=v;applyRoom()}
- if(i===3){selected.d=v;sync();start()}
- }
- slider.oninput=update;update(true)
-})
-const xr=document.querySelector('#xrView')
-const distance=document.querySelector('#distance');distance.step=.1
 const geometry=document.querySelector('#geometry')
-const panel=document.querySelector('#xr div')
 const pairs=[]
 function control(parent,title,min,max,value,unit,change){
  const label=document.createElement('label')
@@ -91,15 +26,11 @@ function control(parent,title,min,max,value,unit,change){
 }
 
 function adjust(){sync();start()}
-control(geometry,'Distance',1,10,()=>depth,' m',v=>{distance.value=v;distance.oninput()})
-for(const container of [geometry,panel]){
+control(geometry,'Distance',1,10,()=>depth,' m',v=>{selected.d=v;adjust()})
+for(const container of [geometry]){
  control(container,'Elevation',-45,60,()=>elevation,'°',v=>{selected.el=v;adjust()})
  control(container,'Reflections',0,100,()=>Math.round(reflection*100),'%',v=>{reflection=v/100;adjust()})
 }
-panel.append(panel.querySelector('button'))
-const note=document.createElement('small')
-note.textContent='Colors estimate relative sound intensity from all active sources, surface orientation, distance and reflections. This is an illustration, not a Mesh2HRTF calculation.'
-panel.append(note)
 let wet,reverb,dry
 function musicBuffer(){
  if(!ac)return
@@ -230,12 +161,12 @@ function makeTrack(t){
  position(t)
 }
 // The SOFA axes are forward, left, up. The UI uses positive angles to the right.
-function spatialFilter(t,x,y,z){
- const now=ac.currentTime
+function spatialFilter(t,x,y,z,hrtf=profile,context=ac){
+ const now=context.currentTime
  let index=-1
- if(profile){
+ if(hrtf){
    let best=-Infinity
-   const {dir}=profile
+   const {dir}=hrtf
    for(let i=0;i<dir.length;i+=3){
      const dot=z*dir[i]-x*dir[i+1]+y*dir[i+2]
      if(dot>best){index=i/3;best=dot}
@@ -250,15 +181,15 @@ function spatialFilter(t,x,y,z){
    t.branch=null
  }
  if(!t.native){
-   t.pan.disconnect();t.native=ac.createGain();t.pan.connect(t.native).connect(t.output)
+   t.pan.disconnect();t.native=context.createGain();t.pan.connect(t.native).connect(t.output)
  }
- t.native.gain.setTargetAtTime(profile?0:1,now,.006)
- if(!profile)return
- const {n,rate,data,delay}=profile
+ t.native.gain.setTargetAtTime(hrtf?0:1,now,.006)
+ if(!hrtf)return
+ const {n,rate,data,delay}=hrtf
  const j=delay.length===2?0:index*2
  const shift=Math.min(0,delay[j],delay[j+1])
- const ratio=ac.sampleRate/rate
- const ir=ac.createBuffer(2,Math.ceil((n+Math.max(delay[j],delay[j+1])-shift)*ratio)+1,ac.sampleRate)
+ const ratio=context.sampleRate/rate
+ const ir=context.createBuffer(2,Math.ceil((n+Math.max(delay[j],delay[j+1])-shift)*ratio)+1,context.sampleRate)
  for(let ch=0;ch<2;ch++){
    const dest=ir.getChannelData(ch),offset=(2*index+ch)*n
    for(let k=0;k<dest.length;k++){
@@ -266,7 +197,7 @@ function spatialFilter(t,x,y,z){
      if(l>=0&&l<n)dest[k]=(data[offset+l]*(1-u)+(l+1<n?data[offset+l+1]*u:0))/ratio
    }
  }
- const conv=ac.createConvolver(),fade=ac.createGain()
+ const conv=context.createConvolver(),fade=context.createGain()
  conv.normalize=false;conv.buffer=ir;fade.gain.value=0
  t.travel.connect(conv).connect(fade).connect(t.output)
  fade.gain.setTargetAtTime(1,now,.006);t.branch={conv,fade}
@@ -298,7 +229,7 @@ room.onchange=applyRoom
 function applyRoom(){if(ac)changeRoom();start()}
 music.onchange=()=>{tracks[0].active=true;selected=tracks[0];sync();start()}
 async function start(){
- scene.pause()
+ silenceIntro();window.stopLabs?.()
  if(!enabled().length){selected.active=true;sync()}
  try{
    if(!ac){
@@ -352,10 +283,11 @@ function move(e){
  selected.d=Math.max(1,Math.min(10,Math.round((radius-116)/1.7)/10))
  selected.auto=false;position(selected);sync()
 }
-for(const view of [canvas,xr]){
+for(const view of [canvas]){
  view.width=1320;view.height=1150
  view.onpointerdown=e=>{
    const rect=view.getBoundingClientRect()
+   if(inviting&&Math.hypot((e.clientX-rect.left)*660/rect.width-327,(e.clientY-rect.top)*575/rect.height-236)<34){greet();return}
    const x=(e.clientX-rect.left)*660/rect.width,y=(e.clientY-rect.top)*575/rect.height
    let best=32,hit
    for(const t of enabled()){
@@ -394,9 +326,6 @@ function sync(){
  depth=t.d;elevation=t.el
  const deg=Math.round(t.az*180/PI)
  caption.textContent=t.name+' · '+deg+'° / '+t.el+'°'
- angleSlider.value=deg;angleOut.value=deg+'°'
- distance.value=depth
- distance.closest('label').nextElementSibling.value=depth+' m · '+(-20*Math.log10(depth)).toFixed(1)+' dB · '+(1000*depth/343).toFixed(1)+' ms'
  pairs.forEach(fn=>fn())
 }
 sync()
@@ -408,10 +337,6 @@ const legend=document.createElement('div')
 legend.className='heat-key'
 legend.innerHTML='<span>Estimated intensity</span> Low <i></i> High'
 geometry.before(legend)
-xr.after(legend.cloneNode(true))
-const key=xr.nextElementSibling
-const viewWrap=document.createElement('div')
-xr.before(viewWrap);viewWrap.append(xr,key)
 fetch('surface.bin?v=profile').then(response=>{
  if(!response.ok)throw Error('Missing surface')
  return response.arrayBuffer()
@@ -425,7 +350,7 @@ fetch('surface.bin?v=profile').then(response=>{
    for(let j=2;j<=4;j++)points[i+j]=(bytes[i+j]-128)/127
    points[i+5]=(bytes[i+5]-128)/28
  }
-}).catch(()=>{legend.textContent=key.textContent='Surface data unavailable'})
+}).catch(()=>{legend.textContent='Surface data unavailable'})
 const colors=['#192f97','#0878cb','#00b6cb','#00b379','#86c934','#ffdc2a','#ff7b18','#d21d12']
 const palette=Array.from({length:256},(_,i)=>{
  const p=i*6.999/255,k=Math.floor(p),a=parseInt(colors[k].slice(1),16),b=parseInt(colors[k+1].slice(1),16)
@@ -537,6 +462,39 @@ function render(time){
    c.strokeStyle='white';c.lineWidth=2;c.stroke()
    c.fillStyle='white';c.fillText(t.name[0],x,y+5)
  }
- if(xr.clientWidth){const pc=xr.getContext('2d');pc.clearRect(0,0,1320,1150);pc.drawImage(canvas,0,0)}
+ if(inviting){
+   const phase=(time%1450)/1450
+   c.fillStyle='#e32e1d';c.beginPath();c.arc(327,236,7,0,tau);c.fill()
+   c.strokeStyle='#e32e1d';c.globalAlpha=1-phase;c.lineWidth=3
+   c.beginPath();c.arc(327,236,10+phase*28,0,tau);c.stroke();c.globalAlpha=1
+ }
 }
+const greeting=new Audio('welcome.wav')
+const invitation=document.querySelector('#welcome')
+let inviting=!location.hash||location.hash==='#home'
+try{inviting=inviting&&!localStorage.getItem('santi-intro-v1')}catch{}
+function remember(){try{localStorage.setItem('santi-intro-v1','done')}catch{}}
+function silenceIntro(){
+ greeting.pause();invitation.hidden=true
+ if(inviting)remember()
+ inviting=false
+}
+function greet(){
+ if(inviting)greeting.play().catch(()=>{if(inviting)invitation.hidden=false})
+}
+greeting.onplaying=()=>{remember();invitation.hidden=true}
+greeting.onended=silenceIntro
+invitation.onclick=greet
+if(inviting)greet()
+function leaveHero(){
+ if(playing)toggle()
+ silenceIntro()
+}
+new IntersectionObserver(([entry])=>{
+ if(!entry.isIntersecting)leaveHero()
+}).observe(document.querySelector('.hero'))
+window.addEventListener('scroll',()=>{
+ if(document.querySelector('#work').getBoundingClientRect().top<innerHeight*.52)leaveHero()
+},{passive:true})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){leaveHero();window.stopLabs?.()}})
 requestAnimationFrame(render)
