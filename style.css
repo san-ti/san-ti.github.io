@@ -24,3 +24,7 @@ figure canvas{aspect-ratio:660/575}
 #xr p{margin-top:0;font-size:17px}
 .scene{margin-top:22px}
 @media(max-width:850px){#xr{grid-template-columns:1fr}#geometry{gap:10px;margin-inline:0}#geometry output{display:block;margin-top:5px}}
+.heat-key{display:flex;align-items:center;justify-content:center;gap:9px;margin:17px 0;font:12px monospace;color:#565950}
+.heat-key span{color:#292b25;margin-right:6px}
+.heat-key i{width:clamp(75px,10vw,145px);height:7px;border-radius:5px;background:linear-gradient(90deg,#192f97,#0878cb,#00b6cb,#00b379,#86c934,#ffdc2a,#ff7b18,#d21d12);margin:0}
+@media(max-width:500px){.heat-key{font-size:11px;gap:5px}}

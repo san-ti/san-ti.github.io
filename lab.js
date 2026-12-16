@@ -97,7 +97,7 @@ for(const container of [geometry,panel]){
 }
 panel.append(panel.querySelector('button'))
 const note=document.createElement('small')
-note.textContent='Illustrative wave motion · HRTF audio with simulated echoes'
+note.textContent='Colors estimate relative sound intensity from the music level, surface orientation, distance and reflections. This is an illustration, not a Mesh2HRTF calculation.'
 panel.append(note)
 sync()
 let source,level,wet,reverb,dry
@@ -191,6 +191,8 @@ async function start(){
      samples=new Float32Array(analyser.fftSize)
      gain.connect(analyser).connect(ac.destination)
      travel=ac.createDelay();travel.connect(pan)
+     sourceMeter=ac.createAnalyser();sourceMeter.fftSize=4096
+     sourceSamples=new Float32Array(sourceMeter.fftSize);travel.connect(sourceMeter)
      echoBus=ac.createGain();echoDelay=ac.createDelay();echoPan=ac.createPanner()
      echoPan.panningModel='HRTF';echoPan.rolloffFactor=0
      const filter=ac.createBiquadFilter();filter.frequency.value=2400
@@ -241,6 +243,68 @@ for(const view of [canvas,xr]){
 }
 const c=ctx
 c.scale(2,2)
+// Surface samples are packed as grid column, row, three normal components and depth.
+let points,energy=.1,sourceMeter,sourceSamples
+const legend=document.createElement('div')
+legend.className='heat-key'
+legend.innerHTML='<span>Estimated intensity</span> Low <i></i> High'
+geometry.before(legend)
+xr.after(legend.cloneNode(true))
+const key=xr.nextElementSibling
+const viewWrap=document.createElement('div')
+xr.before(viewWrap);viewWrap.append(xr,key)
+fetch('surface.bin').then(response=>{
+ if(!response.ok)throw Error('Missing surface')
+ return response.arrayBuffer()
+}).then(data=>{
+ const bytes=new Uint8Array(data)
+ points=new Float32Array(bytes.length)
+ for(let i=0;i<bytes.length;i+=6){
+   const row=bytes[i+1]
+   points[i]=bytes[i]*3.25+(row%2)*1.625
+   points[i+1]=row*3.02
+   for(let j=2;j<=4;j++)points[i+j]=(bytes[i+j]-128)/127
+   points[i+5]=(bytes[i+5]-128)/40
+ }
+}).catch(()=>{legend.textContent=key.textContent='Surface data unavailable'})
+const colors=['#192f97','#0878cb','#00b6cb','#00b379','#86c934','#ffdc2a','#ff7b18','#d21d12']
+const palette=Array.from({length:256},(_,i)=>{
+ const p=i*6.999/255,k=Math.floor(p),a=parseInt(colors[k].slice(1),16),b=parseInt(colors[k+1].slice(1),16)
+ return 'rgb('+[16,8,0].map(shift=>Math.round(((a>>shift)&255)*(1-p+k)+((b>>shift)&255)*(p-k))).join(',')+')'
+})
+function drawSurface(dt){
+ if(!points||!playing){
+   if(head.naturalWidth)c.drawImage(head,132,121,396,345)
+   return
+ }
+ sourceMeter.getFloatTimeDomainData(sourceSamples)
+ let power=0
+ for(const sample of sourceSamples)power+=sample*sample
+ const rms=Math.sqrt(power/sourceSamples.length)
+ energy+=(rms-energy)*(1-Math.exp(-dt/(rms>energy?.055:.36)))
+ const el=elevation*PI/180
+ const sx=sin(az)*cos(el),sy=sin(el),sz=cos(az)*cos(el)
+ const base=20*Math.log10(Math.max(.00001,energy)/(.09*depth))
+ const diffuse=.004+reflection*(.009+.006*room.selectedIndex)/Math.sqrt(depth)
+ c.save()
+ c.translate(132,121);c.scale(.6,.6)
+ for(let i=0;i<points.length;i+=6){
+   const x=points[i],y=points[i+1],nx=points[i+2],ny=points[i+3],nz=points[i+4],z=points[i+5]
+   // Blend local incidence with the broader shadow of the head.
+   const facing=nx*sx+ny*sy+nz*sz
+   const side=((x-330)*sx+(214-y)*sy+z*52*sz)/130
+   const exposure=Math.max(0,Math.min(1,.23+.55*side+.42*facing))
+   const db=base+10*Math.log10(diffuse+exposure*exposure)
+   const index=Math.max(0,Math.min(255,Math.round((db+33)*8.5)))
+   c.fillStyle=palette[index]
+   c.globalAlpha=Math.min(1,(520-y)/85)
+   c.fillRect(x-1.75,y-1.62,3.5,3.24)
+ }
+ c.globalAlpha=.42
+ c.drawImage(head,0,0,660,575)
+ c.restore()
+}
+
 let last=0,clock=0
 function render(time){
  requestAnimationFrame(render)
@@ -267,7 +331,7 @@ function render(time){
  c.fillText('L',15,267);c.fillText('R',645,267)
  c.fillText('BACK',330,38);c.fillText('FRONT',330,540)
  for(const back of [true,false]){
-   if(!back&&head.naturalWidth)c.drawImage(head,132,121,396,345)
+   if(!back)drawSurface(dt)
    c.beginPath();c.ellipse(330,cy,rx,ry,0,back?PI:0,back?tau:PI)
    c.setLineDash(back?[5,6]:[]);c.strokeStyle='#f8f8f4';c.lineWidth=4;c.stroke()
    c.strokeStyle='#ef501e';c.lineWidth=1.6;c.stroke()
