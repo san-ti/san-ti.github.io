@@ -1,6 +1,6 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),play=document.querySelector('#play')
 const {sin,cos,PI}=Math,tau=2*PI
-let az=46*PI/180,ac,pan,gain,playing=false,depth=1,auto=false
+let az=46*PI/180,ac,pan,gain,playing=false,depth=3,auto=false
 const head=new Image()
 head.src='listener.png'
 const orbit=document.querySelector('#orbit'),statusLine=document.querySelector('#status')
@@ -9,19 +9,50 @@ let analyser,samples,angleSlider,angleOut
 const controls=document.createElement('div')
 controls.className='sound-controls'
 controls.innerHTML=`<label>Music<select id="music"><option>Glass bells</option><option>Soft keys</option><option>Night pulse</option></select></label>
-<label>Room size<select id="room"><option>Dry / no room</option><option>Small studio</option><option>Medium room</option><option>Large hall</option></select></label>`
+<label>Room size<select id="room"><option>Dry / no room</option><option>Small studio</option><option selected>Medium room</option><option>Large hall</option></select></label>`
 document.querySelector('.actions').before(controls)
 const music=controls.querySelector('#music'),room=controls.querySelector('#room')
+const scene=new Audio('scene.wav')
+let elevation=0,reflection=.7,travel,echoBus,echoDelay,echoPan
 const experiments=[
 ['Binaural listening','Move the source from left to right around your head. The browser’s HRTF filter shapes the sound for each ear. Try closing your eyes as you listen.','Azimuth',-180,180,46],
-['Sound event localization','Explore a simulated SELD timeline. Scrub through six seconds to see which events overlap and where they occur. These are illustrative labels, not live predictions.','Time in tenths of a second',0,60,25],
-['Room acoustics','Compare the same music in different spaces. Listen for the first echoes and how long the sound lingers between notes. These rooms are simulations.','Room size',0,3,0],
-['VR & AR sound placement','Try a distance cue used in immersive scenes. Move the virtual source away from the listener and hear how inverse-distance attenuation changes its level.','Distance in meters',1,10,1]]
+['Sound event localization','Listen for footsteps on the left, a bell on the right and a voice straight ahead. Scrub to replay an overlap. The labels follow a scripted stereo mix.','Scene time',0,60,0],
+['Room acoustics','Compare the same music in different spaces. Listen for the first echoes and how long the sound lingers between notes. These rooms are simulations.','Room size',0,3,2],
+['VR & AR sound placement','Drag the source around the listener. Raise it above ear level or move it farther away. Orange wavefronts approach the head and blue reflections fade outward. Motion is slowed and distances are compressed for visibility.','Distance in meters',1,10,3]]
 experiments.forEach(([title,desc,name,min,max,val],i)=>{
  const el=document.createElement('details')
  el.innerHTML='<summary><span class="mono">0'+(i+1)+'</span>'+title+'</summary><section><p>'+desc+'</p><label>'+name+'<input type="range" min="'+min+'" max="'+max+'" value="'+val+'"></label><output></output></section>'
  document.querySelector('#rows').append(el)
  const slider=el.querySelector('input'),out=el.querySelector('output'),box=el.querySelector('section')
+ if(i===1){
+   const btn=document.createElement('button')
+   btn.className='scene';btn.textContent='Play scene';box.append(btn)
+   const labels=()=>{
+     const t=scene.currentTime;if(scene.ended)return
+     slider.value=Math.round(t*10)
+     out.value=t.toFixed(1)+' s · '+[t<3.1?'Footsteps −45°':'',t>=1.8&&t<4.8?'Bell +60°':'',t>=3.9&&t<6?'Speech 0°':''].filter(Boolean).join(' / ')
+     if(!scene.paused)requestAnimationFrame(labels)
+   }
+   btn.onclick=()=>{
+     if(!scene.paused)return scene.pause()
+     if(playing)toggle()
+     if(scene.currentTime>=5.99)scene.currentTime=0
+     scene.play().catch(()=>out.value='Could not load scene audio. Please reload.')
+   }
+   scene.onplay=()=>{btn.textContent='Pause scene';labels()}
+   scene.onpause=()=>btn.textContent='Play scene'
+   scene.onended=()=>{out.value='6.0 s · End of scene';slider.value=60}
+   slider.oninput=()=>{scene.currentTime=slider.value/10;if(scene.paused)labels()}
+   labels();return
+ }
+ if(i===3){
+   box.id='xr';slider.id='distance'
+   const view=canvas.cloneNode();view.id='xrView';view.width=1320;view.height=1150
+   const panel=document.createElement('div')
+   panel.append(...box.children)
+   box.append(view,panel)
+   panel.append(out)
+ }
  if(i===0){angleSlider=slider;angleOut=out}
  if(i===2){
    slider.id='roomSlider'
@@ -30,18 +61,45 @@ experiments.forEach(([title,desc,name,min,max,val],i)=>{
  if(i!==1){
    const btn=document.createElement('button')
    btn.className='audio';btn.textContent='Play audio';btn.style.marginTop='22px'
-   btn.onclick=toggle;box.append(btn)
+   btn.onclick=toggle;(i===3?box.lastChild:box).append(btn)
  }
  function update(init=false){
  const v=+slider.value
- out.textContent=[v+'°',(v/10).toFixed(1)+' s  ·  '+[v<31?'Footsteps −45°':'',v>=18&&v<48?'Bell +60°':'',v>=39?'Speech 0°':''].filter(Boolean).join('  /  '),room.options[i===2?v:0].text,v+' m  ·  '+(-20*Math.log10(v)).toFixed(1)+' dB'][i]
+ if(i===0)out.value=v+'°'
+ if(i===2)out.value=room.options[v].text
+ if(i===3)out.value=v+' m · '+(-20*Math.log10(v)).toFixed(1)+' dB · '+(1000*v/343).toFixed(1)+' ms'
  if(init===true)return
  if(i===0){setAngle(v*PI/180);start()}
  if(i===2){room.selectedIndex=v;applyRoom()}
- if(i===3){depth=v;position();start()}
+ if(i===3){depth=v;sync();position();start()}
  }
  slider.oninput=update;update(true)
 })
+const xr=document.querySelector('#xrView')
+const distance=document.querySelector('#distance')
+const geometry=document.querySelector('#geometry')
+const panel=document.querySelector('#xr div')
+const pairs=[]
+function control(parent,title,min,max,value,unit,change){
+ const label=document.createElement('label')
+ label.innerHTML=title+' <output>'+value()+unit+'</output><input type="range" min="'+min+'" max="'+max+'" value="'+value()+'">'
+ parent.append(label)
+ const input=label.querySelector('input')
+ input.oninput=()=>change(+input.value)
+ pairs.push(()=>{input.value=value();label.querySelector('output').value=value()+unit})
+}
+function sync(){pairs.forEach(fn=>fn())}
+function adjust(){sync();position();start()}
+control(geometry,'Distance',1,10,()=>depth,' m',v=>{distance.value=v;distance.oninput()})
+for(const container of [geometry,panel]){
+ control(container,'Elevation',-45,60,()=>elevation,'°',v=>{elevation=v;adjust()})
+ control(container,'Reflections',0,100,()=>Math.round(reflection*100),'%',v=>{reflection=v/100;adjust()})
+}
+panel.append(panel.querySelector('button'))
+const note=document.createElement('small')
+note.textContent='Illustrative wave motion · HRTF audio with simulated echoes'
+panel.append(note)
+sync()
 let source,level,wet,reverb,dry
 function changeMusic(){
  if(!ac)return
@@ -64,7 +122,7 @@ function changeMusic(){
  if(source){level.gain.setTargetAtTime(0,now,.012);source.stop(now+.08)}
  source=ac.createBufferSource();source.buffer=buffer;source.loop=true
  level=ac.createGain();level.gain.value=0;level.gain.setTargetAtTime(1,now,.012)
- source.connect(level).connect(pan);source.start()
+ source.connect(level).connect(travel);source.start()
 }
 function changeRoom(){
  const i=room.selectedIndex
@@ -87,14 +145,29 @@ function changeRoom(){
    for(let k=1;k<=3;k++)samples[Math.round(ac.sampleRate*delay*(k+channel*.16))]+=.66/k
  }
  reverb=ac.createConvolver();reverb.normalize=false;reverb.buffer=impulse
- wet.gain.value=[0,.32,.57,.82][i]
+ updateReflections()
  wet.connect(reverb).connect(gain)
+}
+function updateReflections(){
+ const now=ac.currentTime
+ wet.gain.setTargetAtTime([0,.32,.57,.82][room.selectedIndex]*reflection/Math.sqrt(depth),now,.02)
+ echoBus.gain.setTargetAtTime(.32*reflection/Math.pow(depth,1.5),now,.02)
 }
 function position(){
  if(!pan)return
- const x=depth*sin(az),z=-depth*cos(az)
- if(pan.positionX){pan.positionX.setTargetAtTime(x,ac.currentTime,.01);pan.positionZ.setTargetAtTime(z,ac.currentTime,.01)}
- else pan.setPosition(x,0,z)
+ const el=elevation*PI/180
+ const x=depth*sin(az)*cos(el),z=-depth*cos(az)*cos(el),y=depth*sin(el)
+ const now=ac.currentTime
+ for(const [node,X,Y,Z] of [[pan,x,y,z],[echoPan,-x,y,-z]]){
+   if(node.positionX){
+     node.positionX.setTargetAtTime(X,now,.012)
+     node.positionY.setTargetAtTime(Y,now,.012)
+     node.positionZ.setTargetAtTime(Z,now,.012)
+   }else node.setPosition(X,Y,Z)
+ }
+ travel.delayTime.setTargetAtTime(depth/343,now,.03)
+ echoDelay.delayTime.setTargetAtTime(.008+2*depth/343,now,.03)
+ updateReflections()
 }
 function display(){
  document.querySelectorAll('#play,.audio').forEach(btn=>{
@@ -106,6 +179,7 @@ function applyRoom(){if(ac)changeRoom();start()}
 room.onchange=applyRoom
 music.onchange=()=>{if(ac)changeMusic();start()}
 async function start(){
+ scene.pause()
  try{
    if(!ac){
      ac=new (window.AudioContext||window.webkitAudioContext)()
@@ -116,6 +190,11 @@ async function start(){
      analyser=ac.createAnalyser();analyser.fftSize=1024
      samples=new Float32Array(analyser.fftSize)
      gain.connect(analyser).connect(ac.destination)
+     travel=ac.createDelay();travel.connect(pan)
+     echoBus=ac.createGain();echoDelay=ac.createDelay();echoPan=ac.createPanner()
+     echoPan.panningModel='HRTF';echoPan.rolloffFactor=0
+     const filter=ac.createBiquadFilter();filter.frequency.value=2400
+     travel.connect(echoDelay).connect(filter).connect(echoPan).connect(echoBus).connect(gain)
      position();changeMusic();changeRoom()
    }
    if(ac.state!=='running')await ac.resume()
@@ -141,47 +220,82 @@ function setAngle(a,follow=false){
  position()
 }
 orbit.onclick=()=>{setAngle(az,!auto);if(auto)start()}
+function ellipse(){
+ const rx=133+16*depth
+ return {rx,ry:rx*.48,cy:262-1.95*elevation}
+}
 function move(e){
- const rect=canvas.getBoundingClientRect()
+ const rect=e.currentTarget.getBoundingClientRect(),{rx,ry,cy}=ellipse()
  const x=(e.clientX-rect.left)*660/rect.width-330
- const y=(e.clientY-rect.top)*575/rect.height-235
- setAngle(Math.atan2(x/284,y/120))
+ const y=(e.clientY-rect.top)*575/rect.height-cy
+ setAngle(Math.atan2(x/rx,y/ry))
 }
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e);start()}
-canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)}
-canvas.onkeydown=e=>{
- if(!e.key.startsWith('Arrow'))return
- e.preventDefault();setAngle(az+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)*PI/36);start()
+for(const view of [canvas,xr]){
+ view.width=1320;view.height=1150
+ view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);move(e);start()}
+ view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))move(e)}
+ view.onkeydown=e=>{
+   if(!e.key.startsWith('Arrow'))return
+   e.preventDefault();setAngle(az+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)*PI/36);start()
+ }
 }
-canvas.width=1320;canvas.height=1150
 const c=ctx
 c.scale(2,2)
-let last=0
+let last=0,clock=0
 function render(time){
  requestAnimationFrame(render)
  if(time-last<30)return
  const dt=Math.min(.1,(time-last)/1000);last=time
  if(auto&&playing)setAngle(az+dt*.62,true)
+ if(playing)clock+=dt
  if(analyser){
    analyser.getFloatTimeDomainData(samples)
    let sum=0
    for(const value of samples)sum+=value*value
    meter.value=Math.max(meter.value*.84,Math.min(1,5*Math.sqrt(sum/samples.length)))
  }
+ const {rx,ry,cy}=ellipse()
+ const x=330+rx*sin(az),y=cy+ry*cos(az)
  c.clearRect(0,0,660,575)
  c.strokeStyle='#c4c5bd';c.lineWidth=1
- c.setLineDash([2,5]);c.beginPath();c.arc(330,275,260,0,tau);c.stroke();c.setLineDash([])
- if(head.naturalWidth)c.drawImage(head,0,0,660,575)
+ c.setLineDash([2,5])
+ for(const r of [149,213,293]){
+   c.beginPath();c.ellipse(330,262,r,r*.48,0,0,tau);c.stroke()
+ }
+ c.setLineDash([])
  c.font='bold 16px monospace';c.fillStyle='#363731';c.textAlign='center'
- c.fillText('L',17,240);c.fillText('R',643,240)
+ c.fillText('L',15,267);c.fillText('R',645,267)
+ c.fillText('BACK',330,38);c.fillText('FRONT',330,540)
  for(const back of [true,false]){
-   c.beginPath();c.ellipse(330,235,284,120,0,back?PI:0,back?tau:PI)
+   if(!back&&head.naturalWidth)c.drawImage(head,132,121,396,345)
+   c.beginPath();c.ellipse(330,cy,rx,ry,0,back?PI:0,back?tau:PI)
    c.setLineDash(back?[5,6]:[]);c.strokeStyle='#f8f8f4';c.lineWidth=4;c.stroke()
    c.strokeStyle='#ef501e';c.lineWidth=1.6;c.stroke()
  }
- const x=330+284*sin(az),y=235+120*cos(az)
+ c.setLineDash([])
+ const angle=Math.atan2(y-262,x-330),dist=Math.hypot(x-330,y-262)
+ const hit=Math.min(58,dist*.58),path=dist-hit
+ function wave(cx,cy,r,a,width,color,opacity){
+   c.globalAlpha=Math.min(1,opacity);c.strokeStyle=color;c.lineWidth=3.2
+   c.beginPath();c.arc(cx,cy,r,a-width,a+width);c.stroke();c.globalAlpha=1
+ }
+ if(playing){
+   const period=1.6+depth*.16
+   for(let n=0;n<5;n++){
+     const f=(clock/period+n/5)%1
+     if(f<.55){
+       const u=f/.55
+       wave(x,y,5+path*u,angle+PI,.64,'#f44c19',.95/(1+depth*u*.19))
+     }else{
+       const u=(f-.55)/.45
+       wave(330+hit*cos(angle),262+hit*sin(angle),4+u*135,angle,1.12,'#007999',reflection*(1-u)/Math.sqrt(depth)*2.25)
+     }
+   }
+ }
+ c.strokeStyle='#ef501e';c.lineWidth=1.6
  c.beginPath();c.arc(x,y,21+meter.value*13,0,tau);c.stroke()
- c.beginPath();c.arc(x,y,14,0,tau);c.fillStyle='#fa501d';c.fill()
+ c.beginPath();c.arc(x,y,13,0,tau);c.fillStyle='#fa501d';c.fill()
  c.strokeStyle='white';c.lineWidth=3;c.stroke()
+ if(xr.clientWidth){const pc=xr.getContext('2d');pc.clearRect(0,0,1320,1150);pc.drawImage(canvas,0,0)}
 }
 requestAnimationFrame(render)

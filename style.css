@@ -13,3 +13,14 @@ select{display:block;margin-top:8px;width:100%;padding:11px 8px;background:trans
 footer{padding:24px 0;border-top:var(--line);font-size:13px;color:#656660}footer a{text-decoration:underline}
 figure canvas{aspect-ratio:660/575}
 @media(max-width:480px){figcaption{letter-spacing:0!important}small{font-size:12px}}
+#geometry,#xr{display:grid;align-items:center;gap:20px}
+#geometry{grid-template-columns:repeat(3,1fr);margin:18px 4% 0}
+#geometry label,#xr label{font:14px Arial;color:#50514d}
+#geometry output,#xr label output{display:inline;font-size:13px;color:#b73b14}
+#geometry input,#xr input{margin:9px 0;width:100%}
+#xr{grid-template-columns:1.2fr 1fr}
+#xr label{display:block;margin-top:16px}
+#xr small{display:block;margin-top:12px}
+#xr p{margin-top:0;font-size:17px}
+.scene{margin-top:22px}
+@media(max-width:850px){#xr{grid-template-columns:1fr}#geometry{gap:10px;margin-inline:0}#geometry output{display:block;margin-top:5px}}
