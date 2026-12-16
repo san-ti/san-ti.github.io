@@ -28,3 +28,21 @@ figure canvas{aspect-ratio:660/575}
 .heat-key span{color:#292b25;margin-right:6px}
 .heat-key i{width:clamp(75px,10vw,145px);height:7px;border-radius:5px;background:linear-gradient(90deg,#192f97,#0878cb,#00b6cb,#00b379,#86c934,#ffdc2a,#ff7b18,#d21d12);margin:0}
 @media(max-width:500px){.heat-key{font-size:11px;gap:5px}}
+.mixer{margin-top:24px}
+.chips,.chips div,.profile{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.chips{margin:10px 0 14px}
+.chips div{border:1px solid #ccc;border-radius:24px;padding-left:10px;gap:0}
+.chips input{display:inline;width:15px;height:15px;margin:0;accent-color:var(--tone);cursor:pointer}
+.chips button,.profile button,#front{background:none;color:#222;padding:9px;font-size:14px}
+.chips div:has([aria-pressed=true]){border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+.chips button[aria-pressed=true]{color:var(--tone)}
+.profile label,.profile button{position:relative;cursor:pointer;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.profile label:focus-within{outline:2px solid}
+.profile input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.profile small{overflow-wrap:anywhere;max-width:80%}
+figure{text-align:center}
+#orbit,#front{display:inline-block;margin:16px 5px 0;border:1px solid #aaa;padding:10px 17px}
+#geometry{text-align:left}
+#geometry,#xr{min-width:0}
+@media(max-width:500px){.chips{display:grid;grid-template-columns:1fr 1fr}.chips div{min-width:0}.profile small{max-width:100%}}
+.profile{margin-top:12px}.chips{margin-bottom:6px}
