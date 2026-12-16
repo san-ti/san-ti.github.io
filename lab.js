@@ -1,7 +1,11 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),play=document.querySelector('#play')
 const {sin,cos,PI}=Math,tau=2*PI
-let yaw=.32,pitch=.47,az=.8,drag,ac,pan,gain,playing=false,shape=3,depth=1,manual=false
-let model,modelYaw=0,modelPitch=.47,height=81,radius=70
+let az=46*PI/180,ac,pan,gain,playing=false,depth=1,auto=false
+const head=new Image()
+head.src='listener.png'
+const orbit=document.querySelector('#orbit'),statusLine=document.querySelector('#status')
+const meter=document.querySelector('#level'),caption=document.querySelector('figcaption b')
+let analyser,samples,angleSlider,angleOut
 const controls=document.createElement('div')
 controls.className='sound-controls'
 controls.innerHTML=`<label>Music<select id="music"><option>Glass bells</option><option>Soft keys</option><option>Night pulse</option></select></label>
@@ -11,52 +15,34 @@ const music=controls.querySelector('#music'),room=controls.querySelector('#room'
 const experiments=[
 ['Binaural listening','Move the source from left to right around your head. The browser’s HRTF filter shapes the sound for each ear. Try closing your eyes as you listen.','Azimuth',-180,180,46],
 ['Sound event localization','Explore a simulated SELD timeline. Scrub through six seconds to see which events overlap and where they occur. These are illustrative labels, not live predictions.','Time in tenths of a second',0,60,25],
-['Parametric 3D modeling','Change the number of waves in the point cloud. Each ring follows a mathematical curve. Drag this model or use the arrow keys to rotate it.','Wave count',1,8,3],
+['Room acoustics','Compare the same music in different spaces. Listen for the first echoes and how long the sound lingers between notes. These rooms are simulations.','Room size',0,3,0],
 ['VR & AR sound placement','Try a distance cue used in immersive scenes. Move the virtual source away from the listener and hear how inverse-distance attenuation changes its level.','Distance in meters',1,10,1]]
 experiments.forEach(([title,desc,name,min,max,val],i)=>{
  const el=document.createElement('details')
  el.innerHTML='<summary><span class="mono">0'+(i+1)+'</span>'+title+'</summary><section><p>'+desc+'</p><label>'+name+'<input type="range" min="'+min+'" max="'+max+'" value="'+val+'"></label><output></output></section>'
  document.querySelector('#rows').append(el)
  const slider=el.querySelector('input'),out=el.querySelector('output'),box=el.querySelector('section')
+ if(i===0){angleSlider=slider;angleOut=out}
  if(i===2){
-   model=canvas.cloneNode()
-   model.id='preview'
-   model.width=1100;model.height=956
-   model.setAttribute('aria-label','Parametric model. Drag or use arrow keys to rotate')
-   box.className='editor'
-   const panel=document.createElement('div')
-   panel.append(...box.children)
-   box.append(model,panel)
-   for(const [label,min,max,start,change] of [
-     ['Wave height',0,105,81,v=>height=v],
-     ['Tube radius',28,85,70,v=>radius=v]
-   ]){
-     const field=document.createElement('label')
-     field.innerHTML=label+'<input type="range" min="'+min+'" max="'+max+'" value="'+start+'"><output>'+start+'</output>'
-     const input=field.querySelector('input')
-     input.oninput=()=>{change(+input.value);field.lastChild.value=input.value}
-     panel.append(field)
-   }
-   const reset=document.createElement('button')
-   reset.textContent='Reset model'
-   reset.onclick=()=>{
-     modelYaw=0;modelPitch=.47
-     panel.querySelectorAll('input').forEach(input=>{input.value=input.defaultValue;input.oninput()})
-   }
-   panel.append(reset)
+   slider.id='roomSlider'
+   room.addEventListener('change',()=>{slider.value=room.selectedIndex;out.value=room.options[room.selectedIndex].text})
  }
- if(i===0||i===3){const btn=document.createElement('button');btn.className='audio';btn.textContent='Play audio';btn.style.marginTop='22px';btn.onclick=()=>{update();toggle()};box.append(btn)}
+ if(i!==1){
+   const btn=document.createElement('button')
+   btn.className='audio';btn.textContent='Play audio';btn.style.marginTop='22px'
+   btn.onclick=toggle;box.append(btn)
+ }
  function update(init=false){
  const v=+slider.value
- out.textContent=[v+'°',(v/10).toFixed(1)+' s  ·  '+[v<31?'Footsteps −45°':'',v>=18&&v<48?'Bell +60°':'',v>=39?'Speech 0°':''].filter(Boolean).join('  /  '),v+' waves',v+' m  ·  '+(-20*Math.log10(v)).toFixed(1)+' dB'][i]
+ out.textContent=[v+'°',(v/10).toFixed(1)+' s  ·  '+[v<31?'Footsteps −45°':'',v>=18&&v<48?'Bell +60°':'',v>=39?'Speech 0°':''].filter(Boolean).join('  /  '),room.options[i===2?v:0].text,v+' m  ·  '+(-20*Math.log10(v)).toFixed(1)+' dB'][i]
  if(init===true)return
- if(i===0){depth=1;az=v*PI/180;manual=true}
- if(i===2)shape=v
- if(i===3)depth=v
+ if(i===0){setAngle(v*PI/180);start()}
+ if(i===2){room.selectedIndex=v;applyRoom()}
+ if(i===3){depth=v;position();start()}
  }
  slider.oninput=update;update(true)
 })
-let source,level,wet,reverb
+let source,level,wet,reverb,dry
 function changeMusic(){
  if(!ac)return
  const index=music.selectedIndex
@@ -81,87 +67,121 @@ function changeMusic(){
  source.connect(level).connect(pan);source.start()
 }
 function changeRoom(){
- if(!ac)return
  const i=room.selectedIndex
- if(reverb){pan.disconnect(reverb);reverb.disconnect()}
- reverb=null
+ const now=ac.currentTime
+ if(reverb){wet.disconnect();reverb.disconnect();reverb=null}
+ dry.gain.setTargetAtTime([1,.94,.8,.64][i],now,.015)
  if(!i)return
- const duration=[0,.35,1.1,3.2][i],delay=[0,.007,.019,.043][i]
+ const duration=[0,.45,1.55,4.2][i],delay=[0,.012,.038,.085][i]
  const impulse=ac.createBuffer(2,Math.ceil(duration*ac.sampleRate),ac.sampleRate)
  for(let channel=0;channel<2;channel++){
    const samples=impulse.getChannelData(channel)
+   let energy=0
    for(let j=Math.ceil(delay*ac.sampleRate);j<samples.length;j++){
      const t=j/ac.sampleRate-delay
      samples[j]=(Math.random()*2-1)*Math.exp(-6.9*t/duration)
+     energy+=samples[j]**2
    }
+   const scale=1/Math.sqrt(energy)
+   for(let j=0;j<samples.length;j++)samples[j]*=scale
+   for(let k=1;k<=3;k++)samples[Math.round(ac.sampleRate*delay*(k+channel*.16))]+=.66/k
  }
- reverb=ac.createConvolver();reverb.buffer=impulse
- wet.gain.value=[0,.28,.52,.85][i]
- pan.connect(reverb).connect(wet)
+ reverb=ac.createConvolver();reverb.normalize=false;reverb.buffer=impulse
+ wet.gain.value=[0,.32,.57,.82][i]
+ wet.connect(reverb).connect(gain)
 }
-music.onchange=changeMusic;room.onchange=changeRoom
-async function toggle(){
- if(!ac){
- ac=new AudioContext()
- pan=new PannerNode(ac,{panningModel:'HRTF',distanceModel:'inverse'})
- gain=ac.createGain();gain.gain.value=0;pan.connect(gain).connect(ac.destination)
- wet=ac.createGain();wet.connect(gain)
- changeMusic();changeRoom()
- }
- await ac.resume();playing=!playing
- gain.gain.setTargetAtTime(playing?.85:0,ac.currentTime,.03)
- document.querySelectorAll('#play,.audio').forEach(btn=>{btn.textContent=playing?'Pause audio':'Play audio';btn.classList.toggle('on',playing)})
+function position(){
+ if(!pan)return
+ const x=depth*sin(az),z=-depth*cos(az)
+ if(pan.positionX){pan.positionX.setTargetAtTime(x,ac.currentTime,.01);pan.positionZ.setTargetAtTime(z,ac.currentTime,.01)}
+ else pan.setPosition(x,0,z)
 }
-play.onclick=()=>{manual=false;depth=1;toggle()}
-function resize(){canvas.width=Math.round(canvas.clientWidth*Math.min(devicePixelRatio,2));canvas.height=Math.round(canvas.width/1.15)}
-resize();window.onresize=resize
-for(const view of [canvas,model]){
- let pointer
- function rotate(x,y){
-   if(view===model){modelYaw+=x;modelPitch+=y}
-   else{yaw+=x;pitch+=y;az+=x;manual=true}
- }
- view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);pointer=[e.clientX,e.clientY]}
- view.onpointermove=e=>{if(pointer){rotate((e.clientX-pointer[0])*.012,(e.clientY-pointer[1])*.012);pointer=[e.clientX,e.clientY]}}
- view.onlostpointercapture=()=>pointer=null
- view.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();rotate(({ArrowLeft:-.15,ArrowRight:.15})[e.key]||0,({ArrowUp:-.15,ArrowDown:.15})[e.key]||0)}}
+function display(){
+ document.querySelectorAll('#play,.audio').forEach(btn=>{
+   btn.textContent=playing?'Pause audio':'Play audio';btn.classList.toggle('on',playing)
+ })
+ statusLine.textContent=playing?music.value+' · '+room.value+' · Use headphones':'Paused · Press play to listen'
 }
-const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function applyRoom(){if(ac)changeRoom();start()}
+room.onchange=applyRoom
+music.onchange=()=>{if(ac)changeMusic();start()}
+async function start(){
+ try{
+   if(!ac){
+     ac=new (window.AudioContext||window.webkitAudioContext)()
+     pan=ac.createPanner();pan.panningModel='HRTF';pan.distanceModel='inverse'
+     gain=ac.createGain();gain.gain.value=0
+     dry=ac.createGain();wet=ac.createGain()
+     pan.connect(dry).connect(gain);pan.connect(wet)
+     analyser=ac.createAnalyser();analyser.fftSize=1024
+     samples=new Float32Array(analyser.fftSize)
+     gain.connect(analyser).connect(ac.destination)
+     position();changeMusic();changeRoom()
+   }
+   if(ac.state!=='running')await ac.resume()
+   playing=true
+   gain.gain.setTargetAtTime(.9,ac.currentTime,.015)
+   display()
+ }catch(err){statusLine.textContent='Playback failed. Check browser audio permissions and press play.';console.error(err)}
+}
+function toggle(){
+ if(!playing||ac.state!=='running')return start()
+ playing=false;gain.gain.setTargetAtTime(0,ac.currentTime,.012);display()
+}
+play.onclick=toggle
+function setAngle(a,follow=false){
+ az=Math.atan2(sin(a),cos(a))
+ auto=follow
+ orbit.setAttribute('aria-pressed',String(auto))
+ orbit.textContent=auto?'Stop orbit':'Auto orbit'
+ const degrees=Math.round(az*180/PI)
+ angleSlider.value=degrees;angleOut.value=degrees+'°'
+ const names=['Front','Front right','Right','Back right','Back','Back left','Left','Front left']
+ caption.textContent=names[(Math.round(degrees/45)+8)%8]+' · '+degrees+'°'
+ position()
+}
+orbit.onclick=()=>{setAngle(az,!auto);if(auto)start()}
+function move(e){
+ const rect=canvas.getBoundingClientRect()
+ const x=(e.clientX-rect.left)*660/rect.width-330
+ const y=(e.clientY-rect.top)*575/rect.height-235
+ setAngle(Math.atan2(x/284,y/120))
+}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e);start()}
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)}
+canvas.onkeydown=e=>{
+ if(!e.key.startsWith('Arrow'))return
+ e.preventDefault();setAngle(az+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)*PI/36);start()
+}
+canvas.width=1320;canvas.height=1150
+const c=ctx
+c.scale(2,2)
 let last=0
 function render(time){
  requestAnimationFrame(render)
- if(time-last<32)return
+ if(time-last<30)return
  const dt=Math.min(.1,(time-last)/1000);last=time
- if(!drag&&!manual){if(!reduced.matches)yaw+=dt*.095;if(playing)az+=dt*.65}
- if(pan){pan.positionX.value=depth*sin(az);pan.positionZ.value=-depth*cos(az)}
- const c=ctx,s=canvas.width/660
- c.setTransform(s,0,0,s,canvas.width/2,canvas.height/2);c.clearRect(-331,-290,662,580)
- c.strokeStyle='#babbb3';c.lineWidth=.8
- function orbit(a,b,r){c.beginPath();c.ellipse(0,0,a,b,r,0,tau);c.stroke()}
- c.setLineDash([2,5]);orbit(265,265,0);c.setLineDash([])
- orbit(322,107,-.39);orbit(275,158,.89)
- for(const x of [-270,270])for(const y of [-215,215]){c.beginPath();c.moveTo(x-6,y);c.lineTo(x+6,y);c.moveTo(x,y-6);c.lineTo(x,y+6);c.stroke()}
- surface(c,3,81,70,yaw-.32,pitch)
- function dot(x,y,r){c.fillStyle='#fa501d';c.beginPath();c.arc(x,y,r,0,tau);c.fill()}
- dot(-248,97,5);dot(160,211,5)
- const x=322*sin(az),y=-107*cos(az)
- c.rotate(-.39);c.translate(x,y);c.strokeStyle='#fa501d';orbit(16,16,0);dot(0,0,9)
- if(model.clientWidth){
-   const pc=model.getContext('2d')
-   pc.setTransform(1.48,0,0,1.48,550,478)
-   pc.clearRect(-380,-330,760,660)
-   surface(pc,shape,height,radius,modelYaw,modelPitch)
+ if(auto&&playing)setAngle(az+dt*.62,true)
+ if(analyser){
+   analyser.getFloatTimeDomainData(samples)
+   let sum=0
+   for(const value of samples)sum+=value*value
+   meter.value=Math.max(meter.value*.84,Math.min(1,5*Math.sqrt(sum/samples.length)))
  }
+ c.clearRect(0,0,660,575)
+ c.strokeStyle='#c4c5bd';c.lineWidth=1
+ c.setLineDash([2,5]);c.beginPath();c.arc(330,275,260,0,tau);c.stroke();c.setLineDash([])
+ if(head.naturalWidth)c.drawImage(head,0,0,660,575)
+ c.font='bold 16px monospace';c.fillStyle='#363731';c.textAlign='center'
+ c.fillText('L',17,240);c.fillText('R',643,240)
+ for(const back of [true,false]){
+   c.beginPath();c.ellipse(330,235,284,120,0,back?PI:0,back?tau:PI)
+   c.setLineDash(back?[5,6]:[]);c.strokeStyle='#f8f8f4';c.lineWidth=4;c.stroke()
+   c.strokeStyle='#ef501e';c.lineWidth=1.6;c.stroke()
+ }
+ const x=330+284*sin(az),y=235+120*cos(az)
+ c.beginPath();c.arc(x,y,21+meter.value*13,0,tau);c.stroke()
+ c.beginPath();c.arc(x,y,14,0,tau);c.fillStyle='#fa501d';c.fill()
+ c.strokeStyle='white';c.lineWidth=3;c.stroke()
 }
-function surface(c,waves,amplitude,tube,angle,pitch){
- c.fillStyle='#171814'
- for(let j=0;j<224;j++){
- const a=tau*j/224,w=a*waves+.32,h=amplitude*sin(w),r=165+23*cos(w),k=tube+19*sin(w+.8)
- for(let l=0;l<100;l++){
- const b=tau*l/100,R=r+k*cos(b),x=R*cos(a+angle),z=R*sin(a+angle),y=h+k*sin(b),Y=y*cos(pitch)-z*sin(pitch),Z=z*cos(pitch)+y*sin(pitch),d=1.85+Z*.0038
- c.globalAlpha=.65+Z*.00145
- c.fillRect(x*.94+Y*.34,Y*.94-x*.34,d,d)
- }}
- c.globalAlpha=1
- }
 requestAnimationFrame(render)
