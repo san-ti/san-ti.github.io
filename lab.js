@@ -469,11 +469,11 @@ function render(time){
    c.beginPath();c.arc(327,236,10+phase*28,0,tau);c.stroke();c.globalAlpha=1
  }
 }
-const greeting=new Audio('welcome.wav')
+const greeting=new Audio('welcome.wav?v=sg7')
 const invitation=document.querySelector('#welcome')
 let inviting=!location.hash||location.hash==='#home'
-try{inviting=inviting&&!localStorage.getItem('santi-intro-v1')}catch{}
-function remember(){try{localStorage.setItem('santi-intro-v1','done')}catch{}}
+try{inviting=inviting&&!localStorage.getItem('santi-intro-v2')}catch{}
+function remember(){try{localStorage.setItem('santi-intro-v2','done')}catch{}}
 function silenceIntro(){
  greeting.pause();invitation.hidden=true
  if(inviting)remember()

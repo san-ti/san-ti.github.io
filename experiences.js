@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id)
 const all=q=>[...document.querySelectorAll(q)]
 const panels=all('#work article'),tabs=all('.tabs button')
 const rad=Math.PI/180
-let audio,bus,kemar,custom,current=0,request=0
+let audio,bus,kemar,custom,current=3,request=0
 const voices=new Set()
 function readSofa(file){
  return new Promise((resolve,reject)=>{
@@ -245,33 +245,55 @@ stereo.onpause=()=>$('roomPlay').textContent='Play stereo'
 $('shuffle').onclick=()=>{coords=[[.1+Math.random()*.32,.1+Math.random()*.4],[.58+Math.random()*.32,.1+Math.random()*.4],[.3+Math.random()*.4,.75]];roomLayout()}
 $('size').onchange=roomLayout;roomLayout()
 let world=0
-const worlds=all('.worlds button')
-const assets=[['turbine','drone','console'],['water','taxi','chimes']]
-const titles=[['Turbine','Service drone','Navigation console'],['Waterfall','Air taxi','Wind chimes']]
+const worlds=all('.worlds button:not(#motion)'),keys=all('.soundKeys button')
+const assets=[['water','jingle','canopy'],['turbine','drone','console'],['water','drone','chimes']]
+const titles=[['Rain Vortex','Christmas Skytrain','Canopy birds'],['Turbine','Service drone','Navigation console'],['Waterfall','Drone ship','Wind chimes']]
+let locations=[[930,621],[470,429],[1349,311]]
+function placeSource(s,i){
+ const [x,y]=locations[i]
+ const angle=(x-930)/930*92
+ s.voice.spatial=$('xrSpatial').checked
+ s.voice.place(angle-Number($('turn').value),(425-y)/12,1+Math.abs(x-930)/2300)
+}
+const showWorld=createWorlds(next=>{
+ locations=next
+ pins.forEach((pin,i)=>{
+   const [x,y]=locations[i]
+   pin.style.left=x/18.6+'%'
+   pin.style.top=(y-(i===1?94:0))/8.46+'%'
+   if(systems[i]&&!systems[i].paused)placeSource(systems[i],i)
+ })
+})
+keys.forEach((k,i)=>k.onclick=()=>activate(i))
+document.querySelector('.actions a').onclick=()=>{
+ tabs[3].click();worlds[0].click()
+ $('jewel').scrollIntoView()
+}
 worlds.forEach((button,i)=>button.onclick=()=>{
  if(i===world)return
  stopLabs();world=i
  worlds.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===world)))
  const image=document.querySelector('.bay img')
- image.src=i?'rooftop.jpg':'hangar.jpg'
- image.alt=i?'Rooftop garden overlooking a rainy futuristic city':'Orbital hangar overlooking a planet'
- $('environment').textContent=button.textContent
- $('mission').textContent=(i?'Tap the waterfall, air taxi and wind chimes.':'Tap the turbine, drone and navigation console.')+' Turn your listening direction and compare spatial sound with the dry mix.'
+ image.src=['jewel.jpg','hangar.jpg?v=sg7','rooftop.jpg?v=sg7'][i]
+ image.alt=['Festive illustration of Jewel Changi Airport in Singapore','Space station overlooking Earth','Rooftop garden overlooking a rainy city'][i]
+ $('environment').textContent=i?button.textContent:'Christmas at Jewel'
+ $('place').textContent=['Singapore / Changi Airport','Earth / Low orbit','Skyline / After rain'][i]
+ $('visit').hidden=i!==0
+ $('mission').textContent=['Follow “Jingle Bells” across the viaduct. The waterfall stays centered as birds call from the canopy.','Track the service drone as it flies between the spinning turbine and the navigation console. Watch the clouds move across Earth.','Listen for the drone ship flying between the waterfall and the wind chimes. Turn your head to follow its flight.'][i]
  pins.forEach((pin,j)=>{
    pin.setAttribute('aria-label',titles[i][j])
+   keys[j].textContent='0'+(j+1)+'　'+titles[i][j]
    if(systems[j])systems[j].src=assets[i][j]+'.wav'
  })
- $('turn').value=0;updateSystems()
+ $('turn').value=0;showWorld(i);updateSystems()
 })
 function updateSystems(){
  const count=systems.filter(s=>s&&!s.paused).length
  $('systems').value=count+' / 3 sounds active'+(count===3?' · Scene complete':'')
  $('stationPlay').textContent=count?'Power down':'Activate all'
  $('turnOut').value=$('turn').value+'°'
- systems.forEach((s,i)=>{
-   s.voice.spatial=$('xrSpatial').checked
-   s.voice.place((world?[-60,5,64]:[-65,0,62])[i]-Number($('turn').value),(world?[1,17,10]:[4,24,-8])[i])
- })
+ keys.forEach((key,i)=>key.setAttribute('aria-pressed',String(Boolean(systems[i]&&!systems[i].paused))))
+ systems.forEach(placeSource)
 }
 function activate(i){
  init()
