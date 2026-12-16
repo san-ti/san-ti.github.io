@@ -157,7 +157,7 @@ controls.after(mixer)
 const hint=document.createElement('small')
 hint.textContent='Tick to mix · Select a name to move or orbit it'
 mixer.querySelector('.chips').after(hint)
-const fileInput=mixer.querySelector('input'),report=mixer.querySelector('small'),reset=mixer.querySelector('button')
+const fileInput=mixer.querySelector('input'),report=mixer.querySelector('.profile small'),reset=mixer.querySelector('button')
 for(const t of tracks){
  const chip=document.createElement('div')
  chip.style.setProperty('--tone',t.color)
