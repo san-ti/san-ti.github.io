@@ -117,3 +117,16 @@ figure{text-align:center}
 @media(max-width:680px){.worlds,.soundKeys{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:9px}.worlds button,.soundKeys button{padding:9px 6px;font-size:12px}#motion{margin:0}.soundKeys button:nth-child(2){grid-column:1/-1;grid-row:2}.bay button{width:25px;height:25px;font-size:10px}}
 #jewel{scroll-margin-top:20px}
 .earTest{font:14px Arial;background:transparent;color:#191a17;border:1px solid #aaa;padding:10px 15px;margin:5px}.earTest:hover{background:#e9e9e3}
+.hrtfHint{font:14px/1.5 Arial;letter-spacing:0;color:#545650;max-width:400px;margin:12px 0;overflow-wrap:anywhere}
+.hrtfHint a{text-decoration:underline;text-underline-offset:3px;color:#30352e}
+.hrtfHint a:hover{color:#b63b0c}
+.labHint{max-width:83ch;margin:-6px 0 24px}
+#methods{border-top:var(--line);padding:55px 0 30px;scroll-margin-top:15px}
+#methods h2{margin:16px 0 24px}
+#methods p{max-width:66ch;font-size:clamp(17px,1.35vw,21px)}
+#methods details{margin-top:32px}
+#methods summary{font-size:clamp(21px,2vw,30px);letter-spacing:-.035em;padding:22px 0}
+#methods dl{display:grid;grid-template-columns:1fr 3fr;gap:24px 5%;max-width:1020px;line-height:1.6}
+#methods dt{font-weight:600}
+#methods dd{margin:0;color:#50514d;overflow-wrap:anywhere}
+@media(max-width:700px){#methods dl{display:block}#methods dt{margin:20px 0 5px}.labHint{margin-top:0}}
