@@ -75,7 +75,7 @@ function changeRoom(){
  updateReflections()
  wet.connect(reverb).connect(gain)
 }
-const tracks=['Music','Speech','Bell','Footsteps'].map((name,i)=>({
+const tracks=['Music','Speech','Bell','Impacts'].map((name,i)=>({
  name,color:['#ef501e','#006ba8','#9a38ac','#008362'][i],active:i===0,
  az:[0,-65,78,155][i]*PI/180,el:0,d:3,auto:false,energy:0,speed:[.62,-.48,.83,-.34][i]
 }))
@@ -256,6 +256,7 @@ function toggle(){
  playing=false;gain.gain.setTargetAtTime(0,ac.currentTime,.012);display()
 }
 play.onclick=toggle
+// The portrait faces screen-left. Its near ear is the listener’s left.
 const face=-PI/2,earY=237
 function ellipse(t){
  const rx=116+17*t.d
@@ -263,7 +264,7 @@ function ellipse(t){
 }
 function point(t){
  const {rx,ry,cy}=ellipse(t)
- return [330+rx*sin(t.az+face),cy+ry*cos(t.az+face)]
+ return [330+rx*sin(face-t.az),cy+ry*cos(face-t.az)]
 }
 function move(e){
  const rect=e.currentTarget.getBoundingClientRect()
@@ -274,11 +275,11 @@ function move(e){
  // Beyond the near and far rings, vary elevation to follow the pointer.
  if(radius<133||radius>286){
    const r=Math.max(133,Math.min(286,radius))
-   const side=Math.abs(y)<5?(Math.sign(cos(selected.az+face))||1):Math.sign(y)
+   const side=Math.abs(y)<5?(Math.sign(cos(face-selected.az))||1):Math.sign(y)
    y=side*Math.sqrt(Math.max(0,r*r-x*x))
    selected.el=Math.round(Math.max(-45,Math.min(60,(.48*y-py)/1.95)))
  }
- const a=Math.atan2(x,y)-face
+ const a=face-Math.atan2(x,y)
  selected.az=Math.atan2(sin(a),cos(a))
  selected.d=Math.max(1,Math.min(10,Math.round((radius-116)/1.7)/10))
  selected.auto=false;position(selected);sync()
@@ -314,6 +315,12 @@ const front=document.createElement('button')
 front.textContent='Front 0°, 0°';front.id='front'
 front.onclick=()=>{selected.el=0;setAngle(0);start()}
 orbit.after(front)
+for(const side of [-1,1]){
+ const ear=document.createElement('button')
+ ear.className='earTest';ear.textContent=side<0?'Left ear':'Right ear'
+ ear.onclick=()=>{selected.el=0;setAngle(side*PI/2);start()}
+ if(side<0)front.before(ear);else front.after(ear)
+}
 function sync(){
  const t=selected
  for(const s of tracks){
@@ -325,7 +332,7 @@ function sync(){
  orbit.textContent=t.auto?'Stop orbit':'Auto orbit'
  depth=t.d;elevation=t.el
  const deg=Math.round(t.az*180/PI)
- caption.textContent=t.name+' · '+deg+'° / '+t.el+'°'
+ caption.textContent=t.name+' · '+(deg===0?'Front':Math.abs(deg)===180?'Back':Math.abs(deg)+'° '+(deg<0?'L':'R'))+' / '+t.el+'°'
  pairs.forEach(fn=>fn())
 }
 sync()
@@ -367,7 +374,7 @@ function drawSurface(dt){
    for(const sample of t.samples)power+=sample*sample
    const rms=Math.sqrt(power/t.samples.length)
    t.energy+=(rms-t.energy)*(1-Math.exp(-dt/(rms>t.energy?.055:.36)))
-   const el=t.el*PI/180,a=t.az+face
+   const el=t.el*PI/180,a=face-t.az
    return {sx:sin(a)*cos(el),sy:sin(el),sz:cos(a)*cos(el),
      weight:(t.energy/(.09*t.d))**2,diffuse:.004+reflection*(.009+.006*room.selectedIndex)/Math.sqrt(t.d)}
  })
@@ -418,7 +425,7 @@ function render(time){
  c.setLineDash([])
  c.font='bold 16px monospace';c.fillStyle='#363731';c.textAlign='center'
  for(const [angle,text] of [[0,'FRONT'],[PI,'BACK'],[-PI/2,'L'],[PI/2,'R']]){
-   c.fillText(text,330+288*sin(angle+face),earY+207*cos(angle+face)+(Math.abs(sin(angle+face))<.1?5:-31))
+   c.fillText(text,330+288*sin(face-angle),earY+207*cos(face-angle)+(Math.abs(sin(face-angle))<.1?5:-31))
  }
  const active=enabled()
  for(const back of [true,false]){

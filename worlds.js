@@ -1,5 +1,5 @@
 // World coordinates use the 1860 × 846 artwork frame. Only visible scenes run.
-function createWorlds(onMove){
+function createWorlds(onMove,onBurst){
  const bay=document.querySelector('.bay'),canvas=document.createElement('canvas')
  canvas.width=1860;canvas.height=846;canvas.setAttribute('aria-hidden','true')
  bay.querySelector('img').after(canvas)
@@ -95,16 +95,35 @@ function createWorlds(onMove){
    if(sprites.naturalWidth)c.drawImage(sprites,511,376,500,266,x-99,y-53,198,106)
    return [[355,370],[x,y],[1580,400]]
  }
+ let shell
  function garden(){
    fall(371,119,105,472,125)
    for(let i=0;i<420;i++){
      const [a,b,k]=seeds[i],x=a*1860,y=((time*(.6+k)+b)%1)*846
      c.strokeStyle='rgba(205,234,255,.25)';c.beginPath();c.moveTo(x,y);c.lineTo(x-2,y+10+k*17);c.stroke()
    }
-   const x=912+709*sin(time*.33-.74),y=243+63*sin(time*.68)
-   c.save();c.translate(x,y);if(cos(time*.33-.74)<0)c.scale(-1,1)
-   halo(-95,0,48,'255,52,145',.81)
-   if(sprites.naturalWidth)c.drawImage(sprites,165,689,1150,297,-141,-36,282,73)
+   const n=Math.floor(time/2),age=time-2*n
+   if(!shell||shell.n!==n){
+     const far=75+Math.random()*170
+     shell={n,x:535+((n*0.618+Math.random()*.18)%1)*740,y:181+Math.random()*110,
+       distance:far,size:95+Math.random()*100,color:['255,192,85','255,114,159','103,229,255','220,159,255'][n%4]}
+     if(!paused)onBurst(shell)
+   }
+   const {x,y,color,size,distance}=shell
+   const radius=Math.min(y-15,size*Math.sqrt(120/distance))
+   c.save();c.globalCompositeOperation='lighter'
+   halo(x,y,radius*1.5,color,.55*Math.exp(-age*2.6))
+   halo(x,y,60,'255,235,210',.95*Math.exp(-age*8))
+   for(let i=0;i<205;i++){
+     const [u,v,w]=seeds[i],theta=u*tau,speed=radius*Math.sqrt(1-(v*2-1)**2)
+     const fading=Math.max(0,1-age/(.85+1.12*w))
+     if(!fading)continue
+     const r=speed*(1-Math.exp(-age*2.45)),tail=speed*(1-Math.exp(-Math.max(0,age-.12)*2.45))
+     const dx=cos(theta),dy=sin(theta),px=x+r*dx,py=y+r*dy+age*age*36
+     c.strokeStyle='rgba('+color+','+fading*.83+')';c.lineWidth=1.7+w*2.5
+     c.beginPath();c.moveTo(x+tail*dx,y+tail*dy+Math.max(0,age-.12)**2*36);c.lineTo(px,py);c.stroke()
+     c.fillStyle='rgba(255,248,224,'+fading*(.7+.3*cos(i+age*22))+')';c.fillRect(px,py,3,3)
+   }
    c.restore()
    for(let i=0;i<8;i++){
      const x=1442+i*39,phase=sin(time*2.4+i*.8)
@@ -118,12 +137,12 @@ function createWorlds(onMove){
    if(!visible)return
    if(!paused)frame=requestAnimationFrame(run)
    if(last&&now-last<32)return
-   if(last&&!paused)time+=Math.min(.08,(now-last)/1000)
+   if(last&&!paused)time+=(now-last)/1000
    last=now
    c.clearRect(0,0,1860,846)
    onMove([jewel,hangar,garden][world]())
  }
  sprites.onload=()=>{last=0;run()}
  new IntersectionObserver(([e])=>{visible=e.isIntersecting;last=0;run()}).observe(bay)
- return i=>{world=i;time=last=0;run()}
+ return i=>{world=i;shell=null;time=last=0;run()}
 }

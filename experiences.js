@@ -75,7 +75,7 @@ let player,songUrl,roomNodes,activeTone,round=1,score=0,target=-1,answered=false
 const systems=[],pins=all('.bay button')
 function stopCue(){if(activeTone){activeTone.stop();activeTone=null}}
 function stopLabs(){
- song.pause();stereo.pause();stopCue()
+ song.pause();stereo.pause();stopCue();rain.pause();stopBurst()
  systems.forEach((s,i)=>{if(s){s.pause();pins[i].setAttribute('aria-pressed','false')}})
  updateSystems()
  if(audio&&audio.state==='running')audio.suspend()
@@ -85,6 +85,7 @@ tabs.forEach((btn,i)=>btn.onclick=()=>{
  leaveHero()
  if(i===current)return
  stopLabs();current=i
+ if(i===3&&world===2&&!rainMuted)ambient()
  tabs.forEach((b,j)=>{panels[j].hidden=i!==j;b.setAttribute('aria-pressed',String(i===j))})
  $('labError').textContent=''
 })
@@ -246,14 +247,46 @@ $('shuffle').onclick=()=>{coords=[[.1+Math.random()*.32,.1+Math.random()*.4],[.5
 $('size').onchange=roomLayout;roomLayout()
 let world=0
 const worlds=all('.worlds button:not(#motion)'),keys=all('.soundKeys button')
-const assets=[['water','jingle','canopy'],['turbine','drone','console'],['water','drone','chimes']]
-const titles=[['Rain Vortex','Christmas Skytrain','Canopy birds'],['Turbine','Service drone','Navigation console'],['Waterfall','Drone ship','Wind chimes']]
+const assets=[['vortex.mp3','jingle.wav','canopy.wav'],['turbine.wav','drone.wav','console.wav'],['cascade.mp3',null,'chimes.wav']]
+const rain=new Audio('rain.mp3')
+rain.loop=true;rain.volume=.31
+let rainMuted=false,fxOn=false,blast,blastVoice,blastFilter,blastGain,burstData
+function ambient(){
+ if(world!==2)return
+ init()
+ if(rain.paused)playMedia(rain)
+ if(!burstData)burstData=Array.from({length:4},(_,i)=>fetch('burst'+i+'.wav').then(r=>r.arrayBuffer()).then(b=>audio.decodeAudioData(b)).catch(()=>null))
+}
+function stopBurst(){
+ fxOn=false
+ if(blast){blast.stop();blast=null}
+}
+async function launch({x,y,distance,size,n}){
+ if(world!==2||!fxOn||!burstData)return
+ const data=await burstData[n%4]
+ if(!fxOn||world!==2||!data)return
+ if(!blastVoice){
+   blastFilter=audio.createBiquadFilter();blastGain=audio.createGain()
+   blastVoice=emitter(blastFilter.connect(blastGain))
+ }
+ if(blast)blast.stop()
+ blast=audio.createBufferSource();blast.buffer=data
+ blast.playbackRate.value=1.22-size/640
+ blastFilter.frequency.value=11500/(1+distance/80)
+ blastGain.gain.value=.84*(size/160)*Math.min(1,105/distance)
+ blastVoice.spatial=$('xrSpatial').checked
+ blastVoice.place((x-930)/930*92-Number($('turn').value),(425-y)/12)
+ blast.connect(blastFilter);blast.start(audio.currentTime+distance/343)
+}
+function isActive(i){return world===2&&i===1?fxOn:!!systems[i]&&!systems[i].paused}
+
+const titles=[['Rain Vortex','Christmas Skytrain','Canopy birds'],['Turbine','Service drone','Navigation console'],['Waterfall','Fireworks','Wind chimes']]
 let locations=[[930,621],[470,429],[1349,311]]
 function placeSource(s,i){
  const [x,y]=locations[i]
  const angle=(x-930)/930*92
  s.voice.spatial=$('xrSpatial').checked
- s.voice.place(angle-Number($('turn').value),(425-y)/12,1+Math.abs(x-930)/2300)
+ s.voice.place(angle-Number($('turn').value),(425-y)/12,world===2&&i===1?1:1+Math.abs(x-930)/2300)
 }
 const showWorld=createWorlds(next=>{
  locations=next
@@ -261,16 +294,16 @@ const showWorld=createWorlds(next=>{
    const [x,y]=locations[i]
    pin.style.left=x/18.6+'%'
    pin.style.top=(y-(i===1?94:0))/8.46+'%'
-   if(systems[i]&&!systems[i].paused)placeSource(systems[i],i)
+   if(world===2&&i===1){if(blastVoice&&fxOn)placeSource({voice:blastVoice},i)}else if(isActive(i))placeSource(systems[i],i)
  })
-})
+},launch)
 keys.forEach((k,i)=>k.onclick=()=>activate(i))
 document.querySelector('.actions a').onclick=()=>{
  tabs[3].click();worlds[0].click()
  $('jewel').scrollIntoView()
 }
 worlds.forEach((button,i)=>button.onclick=()=>{
- if(i===world)return
+ if(i===world){if(world===2&&rain.paused)ambient();return}
  stopLabs();world=i
  worlds.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===world)))
  const image=document.querySelector('.bay img')
@@ -279,26 +312,39 @@ worlds.forEach((button,i)=>button.onclick=()=>{
  $('environment').textContent=i?button.textContent:'Christmas at Jewel'
  $('place').textContent=['Singapore / Changi Airport','Earth / Low orbit','Skyline / After rain'][i]
  $('visit').hidden=i!==0
- $('mission').textContent=['Follow “Jingle Bells” across the viaduct. The waterfall stays centered as birds call from the canopy.','Track the service drone as it flies between the spinning turbine and the navigation console. Watch the clouds move across Earth.','Listen for the drone ship flying between the waterfall and the wind chimes. Turn your head to follow its flight.'][i]
+ $('mission').textContent=['Follow “Jingle Bells” across the viaduct. The waterfall stays centered as birds call from the canopy.','Track the service drone as it flies between the spinning turbine and the navigation console. Watch the clouds move across Earth.','Rain surrounds you. Turn on fireworks to hear a burst every two seconds. Distant flashes reach your ears later and sound softer.'][i]
  pins.forEach((pin,j)=>{
    pin.setAttribute('aria-label',titles[i][j])
    keys[j].textContent='0'+(j+1)+'　'+titles[i][j]
-   if(systems[j])systems[j].src=assets[i][j]+'.wav'
+   if(systems[j]&&assets[i][j])systems[j].src=assets[i][j]
  })
- $('turn').value=0;showWorld(i);updateSystems()
+ $('turn').value=0;showWorld(i);rainMuted=false;ambient();updateSystems()
 })
 function updateSystems(){
- const count=systems.filter(s=>s&&!s.paused).length
- $('systems').value=count+' / 3 sounds active'+(count===3?' · Scene complete':'')
+ const count=pins.filter((_,i)=>isActive(i)).length
+ $('systems').value=(world===2&&!rain.paused?'Rain on · ':'')+count+' / 3 sounds active'+(count===3?' · Scene complete':'')
  $('stationPlay').textContent=count?'Power down':'Activate all'
  $('turnOut').value=$('turn').value+'°'
- keys.forEach((key,i)=>key.setAttribute('aria-pressed',String(Boolean(systems[i]&&!systems[i].paused))))
+ keys.forEach((key,i)=>{
+   key.setAttribute('aria-pressed',String(isActive(i)))
+   pins[i].setAttribute('aria-pressed',String(isActive(i)))
+ })
+ $('rainOff').hidden=world!==2
+ $('rainOff').textContent=rain.paused?'Resume rain':'Mute rain'
+ if(world===2&&blastVoice)placeSource({voice:blastVoice},1)
  systems.forEach(placeSource)
 }
+$('rainOff').onclick=()=>{rainMuted=!rain.paused;if(!rainMuted)ambient();else rain.pause();updateSystems()}
+rain.onplay=rain.onpause=updateSystems
 function activate(i){
  init()
+ if(world===2&&rain.paused&&!rainMuted)ambient()
+ if(world===2&&i===1){
+   if(fxOn)stopBurst();else fxOn=true
+   updateSystems();return
+ }
  if(!systems[i]){
-   const s=new Audio(assets[world][i]+'.wav')
+   const s=new Audio(assets[world][i])
    s.loop=true;s.volume=.63
    s.voice=emitter(audio.createMediaElementSource(s))
    s.onplay=()=>{pins[i].setAttribute('aria-pressed','true');updateSystems()}
@@ -310,6 +356,6 @@ function activate(i){
  if(s.paused)playMedia(s);else s.pause()
 }
 pins.forEach((pin,i)=>pin.onclick=()=>activate(i))
-$('stationPlay').onclick=()=>{if(systems.some(s=>s&&!s.paused))stopLabs();else pins.forEach((_,i)=>activate(i))}
+$('stationPlay').onclick=()=>{if(pins.some((_,i)=>isActive(i)))stopLabs();else pins.forEach((_,i)=>activate(i))}
 $('turn').oninput=updateSystems;$('xrSpatial').onchange=updateSystems
 })()
