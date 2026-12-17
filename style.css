@@ -130,3 +130,29 @@ figure{text-align:center}
 #methods dt{font-weight:600}
 #methods dd{margin:0;color:#50514d;overflow-wrap:anywhere}
 @media(max-width:700px){#methods dl{display:block}#methods dt{margin:20px 0 5px}.labHint{margin-top:0}}
+.methodGrid{display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:start}
+.methodGrid>div{min-width:0}
+#methods h3{font-size:clamp(24px,2vw,34px);letter-spacing:-.045em;margin:32px 0 8px}
+#equalizer{padding:clamp(16px,2vw,32px);border:var(--line);border-radius:20px;background:#fffffc;scroll-margin:24px}
+#equalizer h3{margin:0}
+#methods #equalizer p{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+#equalizer a,.eqLink{text-decoration:underline;text-underline-offset:3px}
+.eqLink{font-size:14px}
+.eqRow,.switch,#manual label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.switch input{margin:0;width:19px;height:19px}
+#equalizer button,#equalizer .upload{padding:10px 14px;font-size:14px}
+#equalizer .graphTools{margin:20px 0 8px}
+#chartTitle{color:#393b37;font:13px monospace}
+#equalizer #explain,#equalizer #clearEQ{background:none;color:#a53211;padding:7px 0;text-decoration:underline;text-underline-offset:3px}
+#frequency{width:100%;height:auto;display:block;margin:6px 0}
+#frequency path{fill:none}
+#frequency text{font:12px monospace;fill:#53554f}
+#before{stroke:#71736b;stroke-width:2;stroke-dasharray:4 4}
+#after{stroke:#ee4c18;stroke-width:3}
+#equalizer small{display:block;line-height:1.45}
+#eqInfo{font:13px/1.5 monospace;margin:12px 0;overflow-wrap:anywhere}
+#manual label{font-size:14px;display:grid;grid-template-columns:58px 1fr 60px}
+#manual input{width:100%;margin:8px 0}
+#manual output{text-align:right;font-size:12px}
+@media(max-width:940px){.methodGrid{grid-template-columns:1fr;gap:20px}}
+@media(max-width:420px){#equalizer button,#equalizer .upload{font-size:13px;padding:9px}#frequency text{font-size:15px}}

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Santi — Spatial Audio & XR</title><meta name="description" content="Explore Santi’s spatial audio and XR portfolio through interactive binaural sound, localization and 3D experiments.">
-<link rel="stylesheet" href="style.css?v=guide9"><script defer src="lab.js?v=guide9"></script><script defer src="worlds.js?v=guide9"></script><script defer src="experiences.js?v=guide9"></script></head>
+<link rel="stylesheet" href="style.css?v=guide9"><script defer src="equalizer.js?v=eq10"></script><script defer src="lab.js?v=guide9"></script><script defer src="worlds.js?v=guide9"></script><script defer src="experiences.js?v=guide9"></script></head>
 <body><header><a class="logo" href="#home"><svg width="36" height="34" viewBox="0 0 36 34" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M3 15v5m6-11v16m6-22v28m6-20v12m6-16v20m6-13v6"/></svg>Santi</a><nav><a href="#work">Work</a><a href="#about">About</a><a class="git" href="https://github.com/san-ti">GitHub ↗</a></nav></header>
 <main id="home"><section class="hero"><div class="intro"><div class="mono"><i></i> Interactive portfolio</div>
 <h1>Spatial Audio<br>&amp; XR<span>.</span></h1>
 <p>I’m Santi. I explore how we hear and interact with 3D spaces through sound localization, binaural audio and immersive design.</p>
-<p class="hrtfHint">Try a <a href="https://www.sofaconventions.org/mediawiki/index.php?title=Files" target="_blank" rel="noopener">free-field HRTF from the SOFA library ↗</a> or load your own measured profile. <a href="#methods">How it works</a></p>
+<p class="hrtfHint">Try a <a href="https://www.sofaconventions.org/mediawiki/index.php?title=Files" target="_blank" rel="noopener">free-field HRTF from the SOFA library ↗</a> or load your own measured profile. <a href="#methods">How it works</a> · <a href="#equalizer">Headphone EQ</a></p>
 <div class="actions"><button id="play">Play audio</button><a href="#jewel">Explore Jewel &nbsp; ↓</a></div>
 <small><meter id="level" min="0" max="1" value="0" aria-label="Audio output"></meter> <span id="status" role="status">Choose music or press play · Headphones recommended</span></small></div>
 <figure><button id="welcome" hidden>Hear the welcome ↗</button><canvas tabindex="0" aria-label="Drag a sound to set angle and distance. Left and right change angle, up and down change elevation."></canvas><figcaption class="mono"><b>Front · 0°</b><label>Drag a source</label></figcaption><div id="geometry"></div><button id="orbit" aria-pressed="false">Auto orbit</button></figure></section>
@@ -18,7 +18,7 @@
 <div class="labProfile">
 <label>Listening profile <select id="labProfile"><option>KEMAR</option><option>Browser HRTF</option></select></label>
 <label class="upload">Load .sofa<input id="personal" type="file" accept=".sofa"></label>
-<small id="profileNote" role="status">Loading KEMAR locally…</small>
+<a class="eqLink" href="#equalizer">Headphone EQ</a><small id="profileNote" role="status">Loading KEMAR locally…</small>
 </div>
 <p class="hrtfHint labHint">Listen with headphones. <a href="https://www.sofaconventions.org/mediawiki/index.php?title=Files" target="_blank" rel="noopener">Download a free-field HRTF ↗</a> or use your own measurements. Choose <strong>Load .sofa</strong> and select a <code>SimpleFreeFieldHRIR</code> file. Compare profiles using the same sound and listen for which one makes it easiest to tell front from back.</p>
 <article id="listen" hidden>
@@ -62,12 +62,31 @@
 <small id="labError" role="status"></small>
 </section>
 <section id="methods" aria-labelledby="methodTitle">
+<div class="methodGrid">
+<div>
 <div class="mono"><i></i> Work in progress</div>
 <h2 id="methodTitle">How the sound works</h2>
-<p>These demos combine measured ear responses with simplified models of how sound travels and reflects. What you hear is an approximation. Your headphones and how closely the profile matches your ears can change how accurately you hear direction and distance.</p>
-<p>I use JavaScript and the Web Audio API to process sound in your browser. I’m testing ways to reproduce sound more realistically while keeping the site lightweight and responsive. More demos are on the way.</p>
+<p>These demos combine measured ear responses with simplified models of how sound travels and reflects. Your headphones and how closely the listening profile matches your ears both affect where you hear a sound.</p>
+<h3>Why equalize your headphones?</h3>
+<p>Headphones can emphasize bass or soften treble. Those changes can mask details you use to judge direction. Equalization (EQ) can reduce that coloration and make spatial comparisons easier.</p>
+<p>Here, “flat” means close to a chosen listening target. A straight line at 0 dB means no difference from that target. Your own fit and preferences still matter.</p>
+<p>I’m testing ways to make these JavaScript and Web Audio demos more realistic while keeping the site lightweight. More demos are on the way.</p>
+</div>
+<div id="equalizer">
+<div class="eqRow"><h3>Headphone EQ</h3><label class="switch"><input type="checkbox" id="eqOn"> <strong id="eqState">Off</strong></label></div>
+<div class="eqRow graphTools"><span id="chartTitle">Example · Difference from target (dB)</span><button id="explain">Replay</button></div>
+<svg id="frequency" role="img" aria-label="Frequency response from 20 Hz to 20 kHz in decibels" viewBox="0 0 460 195"><g id="guides"></g><path id="before"/><path id="after"/></svg>
+<small id="curveLabel">Dashed · Example headphones　 Orange · Corrected</small>
+<p>Find your exact model in <a href="https://github.com/jaakkopasanen/AutoEq/tree/master/results" target="_blank" rel="noopener">AutoEq results ↗</a>. Download the file ending in <code>ParametricEQ.txt</code>, then load it here. Your file stays on this device.</p>
+<div class="eqRow"><label class="upload">Load AutoEq file<input type="file" id="eqFile" accept=".txt,text/plain"></label><button id="previewEQ">Play sample</button></div>
+<output id="eqInfo" role="status">No preset loaded · EQ is optional</output>
+<div id="manual"></div>
+<div class="eqRow"><button id="clearEQ">Reset EQ</button><small id="headroom">Preamp 0 dB</small></div>
+<small>Applies to the mixer and Listening Lab. Leave EQ off if your device already applies the same correction.</small>
+</div></div>
 <details><summary>Signal processing and limitations</summary>
 <dl>
+<dt>Headphone EQ</dt><dd>EQ applies the same filters to both ears after spatial processing. AutoEq presets use measurements from a sample of your headphone model. The example animation illustrates a possible correction. The live graph shows filter gain before preamp attenuation, not a measurement of your headphones.</dd>
 <dt>Listening profiles</dt><dd>A head-related transfer function (HRTF) describes how your head and ears shape sound from a particular direction. The lab starts with KEMAR, a measured mannequin profile. The main mixer starts with your browser’s HRTF. Each has its own profile control.</dd>
 <dt>SOFA playback</dt><dd>For each source, the player selects the nearest measured direction, resamples the left and right impulse responses and applies them using convolution. It crossfades between directions as the source moves. Sparse measurements can make movement sound less precise.</dd>
 <dt>Personal measurements</dt><dd>Choose a two-ear <code>SimpleFreeFieldHRIR</code> file up to 128 MB, with up to 16,384 samples per response and 12 million samples per ear. The HDF5 reader runs locally using WebAssembly. Your files stay on your device.</dd>

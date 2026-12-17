@@ -38,11 +38,13 @@ $('personal').onchange=async e=>{
  e.target.value=''
 }
 function init(){
+ headphoneEQ.stop()
  leaveHero()
  if(!audio){
    audio=new AudioContext()
    bus=audio.createDynamicsCompressor()
-   bus.threshold.value=-8;bus.ratio.value=12;bus.connect(audio.destination)
+   bus.threshold.value=-8;bus.ratio.value=12;headphoneEQ.connect(audio,bus)
+   audio.createMediaElementSource(rain).connect(bus)
  }
  audio.resume()
  $('labError').textContent=''

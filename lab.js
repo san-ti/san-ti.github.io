@@ -229,7 +229,7 @@ room.onchange=applyRoom
 function applyRoom(){if(ac)changeRoom();start()}
 music.onchange=()=>{tracks[0].active=true;selected=tracks[0];sync();start()}
 async function start(){
- silenceIntro();window.stopLabs?.()
+ headphoneEQ.stop();silenceIntro();window.stopLabs?.()
  if(!enabled().length){selected.active=true;sync()}
  try{
    if(!ac){
@@ -239,7 +239,7 @@ async function start(){
      analyser=ac.createAnalyser();samples=new Float32Array(analyser.fftSize)
      const limiter=ac.createDynamicsCompressor()
      limiter.threshold.value=-6;limiter.ratio.value=16
-     gain.connect(analyser).connect(limiter).connect(ac.destination)
+     gain.connect(analyser).connect(limiter);headphoneEQ.connect(ac,limiter)
      changeRoom()
    }
    if(ac.state!=='running')await ac.resume()
